@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { initCommerce } from "./commerce.mjs";
 import { photoUrl } from "./delivery.mjs";
+import { initSync, allocateMemberCode } from "./sync.mjs";
 
 const DEFAULT_PLAN_IDS = {
   monthly: "plan-monthly",
@@ -220,6 +221,7 @@ export function openGymDatabase(path = process.env.MONSTER_DB_PATH || resolve("d
   seedPlans(db);
   migrateLegacyClients(db);
   initCommerce(db);
+  initSync(db);
   return db;
 }
 
@@ -268,6 +270,7 @@ function clientFromRow(db, row) {
   return {
     id: row.id,
     token: row.token,
+    memberCode: row.member_code,
     cardVariant: Number(row.card_variant ?? 0),
     gender: row.gender ?? null,
     name: row.name,
@@ -413,9 +416,9 @@ export function createClient(db, input) {
   try {
     db.prepare(`
       INSERT INTO clients
-        (id,token,name,phone,plan,photo,created_at,expires_at,visits,stamps,last_visit,visit_history,manual_suspended,card_variant,gender)
-      VALUES (?,?,?,?,?,?,?,?,0,0,NULL,'[]',0,?,?)
-    `).run(id, token, name, phone, membership.planName, String(input.photo || ""), now, membership.expiresAt, nextCardVariant(db),gender);
+        (id,token,name,phone,plan,photo,created_at,expires_at,visits,stamps,last_visit,visit_history,manual_suspended,card_variant,gender,member_code,profile_updated_at)
+      VALUES (?,?,?,?,?,?,?,?,0,0,NULL,'[]',0,?,?,?,?)
+    `).run(id, token, name, phone, membership.planName, String(input.photo || ""), now, membership.expiresAt, nextCardVariant(db),gender,allocateMemberCode(db,id),now);
     insertMembership(db, membership);
     const activity = {
       id: randomUUID(), clientId: id, clientName: name, type: "registro",
@@ -566,6 +569,7 @@ export function registerVisit(db, id) {
     };
     db.prepare("INSERT INTO activities (id,client_id,client_name,type,description,created_at) VALUES (?,?,?,?,?,?)")
       .run(activity.id, activity.clientId, activity.clientName, activity.type, activity.description, activity.createdAt);
+    db.prepare("UPDATE activities SET membership_id=? WHERE id=?").run(membership.id,activity.id);
     db.exec("COMMIT");
     return { client: updated, activity, access: { allowed: true } };
   } catch (error) {

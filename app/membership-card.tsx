@@ -1,7 +1,7 @@
 ﻿import type { Ref } from "react";
 
 export const cardAnimals = ["bear", "lion", "tiger", "wolf", "gorilla", "bull"] as const;
-type Member = { name:string; token:string; photo:string; plan:string; expiresAt:string; accessStatus:string; cardVariant?:number; gender?:"male"|"female"|null };
+type Member = { name:string; token:string; memberCode?:string; photo:string; plan:string; expiresAt:string; accessStatus:string; cardVariant?:number; gender?:"male"|"female"|null };
 
 export function MembershipCard({client, qr, cardRef}: {client:Member; qr:string; cardRef?:Ref<HTMLDivElement>}) {
   const animal = cardAnimals[client.cardVariant ?? 0] ?? cardAnimals[0];
@@ -19,7 +19,7 @@ export function MembershipCard({client, qr, cardRef}: {client:Member; qr:string;
       </header>
       <div className="membership-person">
         {client.photo ? <img className="membership-photo" loading={cardRef ? "eager" : "lazy"} decoding="async" src={client.photo} alt={`Foto de ${client.name}`}/> : <span className="membership-photo membership-initials">{client.name.split(/\s+/).map(n=>n[0]).slice(0,2).join("")}</span>}
-        <div><small>MIEMBRO</small><strong>{client.name}</strong><span className="membership-id">♙ ID {client.token.slice(0,8).toUpperCase()}</span></div>
+        <div><small>MIEMBRO</small><strong>{client.name}</strong><span className="membership-id">CÓDIGO {client.memberCode || "Pendiente"}</span></div>
       </div>
       <div className="membership-lower">
         <div className="membership-details">

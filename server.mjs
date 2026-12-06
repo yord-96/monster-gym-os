@@ -1,4 +1,5 @@
 import http from "node:http";
+import { createSyncExport } from "./server/sync.mjs";
 import { sendState, sendPhoto, sendQr } from "./server/delivery.mjs";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
@@ -164,6 +165,28 @@ async function handleApi(req, res) {
   }
 
   if (!isAuthenticated(req)) return json(res, 401, { error: "Sesión requerida." });
+
+  if (req.method === "GET" && url.pathname === "/api/sync/export") {
+    let exported;
+    try {
+      exported = createSyncExport(db, uploadsRoot);
+      const stream = createReadStream(exported.path);
+      stream.on("close", exported.cleanup);
+      stream.on("error", () => res.destroy());
+      res.on("close", () => stream.destroy());
+      res.writeHead(200, {
+        "Content-Type": "application/octet-stream",
+        "Content-Disposition": 'attachment; filename="monster-web.sqlite"',
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      });
+      return stream.pipe(res);
+    } catch (error) {
+      exported?.cleanup();
+      console.error("Exportación SQLite:", error);
+      return json(res, 500, { error: "No se pudo preparar el archivo. Revisa que las imágenes guardadas estén disponibles y vuelve a intentar." });
+    }
+  }
 
   if (req.method === "GET" && url.pathname === "/api/state") return sendState(req, res, getState(db));
   const photoMatch = url.pathname.match(/^\/api\/clients\/([^/]+)\/photo$/);

@@ -13,18 +13,25 @@ test("códigos únicos, permanentes y no reutilizables; búsqueda exacta", () =>
   try {
     const clients = Array.from({length: 25}, (_, i) => createClient(db, {name: `Cliente ${i}`, phone: "10000001"}).client);
     assert.equal(new Set(clients.map(c => c.memberCode)).size, 25);
+    assert.equal(new Set(clients.map(c => c.accessCode)).size, 25);
+    for (const c of clients) assert.match(c.accessCode, /^[0-8]\d{3}$/);
     for (const c of clients) assert.match(c.memberCode, /^1\d{7}$/);
     const first = clients[0];
     assert.equal(updateClient(db, first.id, {name: "Editado", memberCode: "19999999"}).memberCode, first.memberCode);
+    assert.equal(updateClient(db, first.id, {accessCode:"9999"}).accessCode, first.accessCode);
     initSync(db);
     assert.equal(getState(db).clients.find(c => c.id === first.id).memberCode, first.memberCode);
+    assert.equal(getState(db).clients.find(c => c.id === first.id).accessCode, first.accessCode);
     deleteClient(db, clients[24].id);
     assert.equal(createClient(db, {name: "Nuevo", phone: "70000000"}).client.memberCode, "10000026");
-    assert.equal(findClientByMemberCode(clients, "10000001").id, first.id);
-    assert.equal(findClientByMemberCode(clients, "1000"), undefined);
+    assert.equal(findClientByMemberCode(clients, first.accessCode).id, first.id);
+    assert.equal(findClientByMemberCode(clients, first.memberCode), undefined);
+    assert.equal(findClientByMemberCode(clients, first.accessCode.slice(1)), undefined);
     assert.equal(findClientByMemberCode(clients, first.token), undefined);
     assert.equal(findClientByMemberCode(clients, "70000000"), undefined);
     assert.throws(() => db.prepare("UPDATE clients SET member_code=? WHERE id=?").run(first.memberCode, clients[1].id), /UNIQUE/);
+    assert.throws(() => db.prepare("UPDATE clients SET access_code='9999' WHERE id=?").run(first.id), /permanente/);
+    assert.equal(db.prepare("SELECT code FROM sync_access_codes WHERE client_id=?").get(clients[24].id).code,clients[24].accessCode);
   } finally { db.close(); }
 });
 
@@ -68,6 +75,8 @@ test("exporta WAL completo, activos y eventos estables para importar más de una
       assert.equal(a.prepare("PRAGMA integrity_check").get().integrity_check,"ok");
       assert.equal(a.prepare("PRAGMA foreign_key_check").all().length,0);
       assert.equal(a.prepare("SELECT member_code FROM clients").get().member_code,client.memberCode);
+      assert.equal(a.prepare("SELECT access_code FROM clients").get().access_code,client.accessCode);
+      assert.equal(a.prepare("SELECT version FROM sync_manifest").get().version,2);
       assert.equal(Buffer.from(a.prepare("SELECT bytes FROM sync_assets").get().bytes).toString(),"photo-bytes");
       assert.equal(a.prepare("SELECT client_id FROM sync_deleted_clients").get().client_id,removed.id);
       const visits = a.prepare("SELECT * FROM activities WHERE type IN ('visita','premio')").all();

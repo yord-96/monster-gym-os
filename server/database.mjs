@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { initCommerce } from "./commerce.mjs";
 import { photoUrl } from "./delivery.mjs";
-import { initSync, allocateMemberCode } from "./sync.mjs";
+import { initSync, allocateMemberCode, allocateAccessCode } from "./sync.mjs";
 
 const DEFAULT_PLAN_IDS = {
   monthly: "plan-monthly",
@@ -271,6 +271,7 @@ function clientFromRow(db, row) {
     id: row.id,
     token: row.token,
     memberCode: row.member_code,
+    accessCode: row.access_code,
     cardVariant: Number(row.card_variant ?? 0),
     gender: row.gender ?? null,
     name: row.name,
@@ -416,9 +417,9 @@ export function createClient(db, input) {
   try {
     db.prepare(`
       INSERT INTO clients
-        (id,token,name,phone,plan,photo,created_at,expires_at,visits,stamps,last_visit,visit_history,manual_suspended,card_variant,gender,member_code,profile_updated_at)
-      VALUES (?,?,?,?,?,?,?,?,0,0,NULL,'[]',0,?,?,?,?)
-    `).run(id, token, name, phone, membership.planName, String(input.photo || ""), now, membership.expiresAt, nextCardVariant(db),gender,allocateMemberCode(db,id),now);
+        (id,token,name,phone,plan,photo,created_at,expires_at,visits,stamps,last_visit,visit_history,manual_suspended,card_variant,gender,member_code,profile_updated_at,access_code)
+      VALUES (?,?,?,?,?,?,?,?,0,0,NULL,'[]',0,?,?,?,?,?)
+    `).run(id, token, name, phone, membership.planName, String(input.photo || ""), now, membership.expiresAt, nextCardVariant(db),gender,allocateMemberCode(db,id),now,allocateAccessCode(db,id));
     insertMembership(db, membership);
     const activity = {
       id: randomUUID(), clientId: id, clientName: name, type: "registro",

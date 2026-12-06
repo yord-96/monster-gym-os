@@ -6,15 +6,23 @@ Android por Bluetooth. Windows recibe el archivo; el administrador lo selecciona
 manualmente en el kiosco. Implementa la importación por combinación descrita aquí.
 No reemplaces la base local ni borres los ingresos que el kiosco ya registró.
 
-## Contrato de la web, versión 1
+## Contrato de la web, versión 2
+
+Para actualizar un kiosco que ya sincroniza, empieza por
+`PROMPT-KIOSCO-CODIGO-4-DIGITOS.md`. El código manual ahora es `access_code`;
+`member_code` se conserva exclusivamente como dato interno heredado.
 
 - Es SQLite real, con una instantánea consistente que incluye datos confirmados
   del WAL. No requiere un archivo `-wal` o `-shm` adicional.
-- `sync_manifest` tiene una fila: `version=1`, `export_id` UUID nuevo por archivo,
+- `sync_manifest` tiene una fila: `version=2`, `export_id` UUID nuevo por archivo,
   `origin_id` UUID estable de la web, `exported_at` ISO UTC, `mode='merge'`.
 - Conserva las tablas `clients`, `activities`, `plans`, `memberships`, `payments`,
   `settings`, `store_products`, `cash_receipts` y sus columnas anteriores.
-- `clients.member_code` TEXT: código de ocho dígitos, único, estable. La web
+- `clients.access_code` TEXT: código manual de exactamente cuatro dígitos, único
+  y permanente. Web: `0000–8999`; un kiosco offline: `9000–9999`. Conserva ceros
+  iniciales. `sync_access_codes(code,client_id)` conserva reservas tras eliminar.
+  Este valor aparece en la tarjeta y en el ingreso manual, no el UUID ni el código largo.
+- `clients.member_code` TEXT: código INTERNO de ocho dígitos, único, estable. La web
   asigna 10000001 a 19999999, sin reutilizar códigos de clientes eliminados.
   `sync_member_codes(code PRIMARY KEY, client_id UNIQUE)` conserva esas reservas.
   `clients.id` y `clients.token` siguen siendo los UUID originales; el QR no cambió.
@@ -98,11 +106,12 @@ No reemplaces la base local ni borres los ingresos que el kiosco ya registró.
     tamaño y contenido. Rechaza `..`, rutas absolutas, enlaces y escapes de carpeta.
     Adapta las URLs locales. No copies la configuración interna de secuencias o
     identidad de la web sobre la configuración propia del kiosco.
-12. Permite ingresar por código EXACTO de ocho dígitos o QR original. No uses
+12. Permite ingresar por `access_code` EXACTO de cuatro dígitos o QR original. No uses
     coincidencias parciales de teléfono/token. Si el kiosco crea clientes offline,
-    reserva para ESTE kiosco el rango 20000001..29999999 y una secuencia duradera;
-    otro kiosco necesitará otro rango. Nunca asignes el rango 1 de la web. Detecta
-    conflictos y conserva reservas incluso al eliminar clientes.
+    reserva para ESTE kiosco el rango de acceso 9000..9999 y un registro duradero;
+    otro kiosco necesitará una partición coordinada. Nunca asignes 0000..8999.
+    Si aún genera `member_code` interno, conserva su rango 20000001..29999999.
+    Detecta conflictos y conserva reservas incluso al eliminar clientes.
 
 ## Pruebas de aceptación
 
